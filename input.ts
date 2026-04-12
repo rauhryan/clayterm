@@ -458,12 +458,17 @@ export async function createInput(options: InputOptions = {}): Promise<Input> {
   }
 
   let native = await createInputNative(escLatency);
+  let syntheticResizePending: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
 
   return {
-    scan(bytes: Uint8Array = new Uint8Array(0)): ScanResult {
+    scan(inputBytes: Uint8Array = new Uint8Array(0)): ScanResult {
+      const synthetic = extractSyntheticResizeEvents(syntheticResizePending, inputBytes);
+      syntheticResizePending = synthetic.pending;
+
       let now = Date.now();
-      let events: InputEvent[] = [];
+      let events: InputEvent[] = [...synthetic.events];
       let offset = 0;
+      const bytes = synthetic.bytes;
 
       while (offset < bytes.length || (offset === 0 && bytes.length === 0)) {
         let chunk = bytes.subarray(offset, offset + SCAN_BUFFER_SIZE);
@@ -504,6 +509,112 @@ export async function createInput(options: InputOptions = {}): Promise<Input> {
       return { events };
     },
   };
+}
+
+function extractSyntheticResizeEvents(
+  pending: Uint8Array<ArrayBufferLike>,
+  bytes: Uint8Array<ArrayBufferLike>,
+): {
+  bytes: Uint8Array<ArrayBufferLike>;
+  events: ResizeEvent[];
+  pending: Uint8Array<ArrayBufferLike>;
+} {
+  if (pending.length === 0 && bytes.length === 0) {
+    return { bytes, events: [], pending };
+  }
+
+  const combined = new Uint8Array(pending.length + bytes.length);
+  combined.set(pending, 0);
+  combined.set(bytes, pending.length);
+
+  const passthrough: number[] = [];
+  const events: ResizeEvent[] = [];
+  let index = 0;
+
+  while (index < combined.length) {
+    const parsed = parseSyntheticResizeSequence(combined, index);
+    if (!parsed) {
+      passthrough.push(combined[index]!);
+      index += 1;
+      continue;
+    }
+    if (parsed.kind === "incomplete") {
+      return {
+        bytes: Uint8Array.from(passthrough),
+        events,
+        pending: combined.slice(index),
+      };
+    }
+
+    events.push({ type: "resize", width: parsed.width, height: parsed.height });
+    index = parsed.nextIndex;
+  }
+
+  return {
+    bytes: Uint8Array.from(passthrough),
+    events,
+    pending: new Uint8Array(0),
+  };
+}
+
+function parseSyntheticResizeSequence(
+  bytes: Uint8Array<ArrayBufferLike>,
+  start: number,
+):
+  | { kind: "complete"; width: number; height: number; nextIndex: number }
+  | { kind: "incomplete" }
+  | null {
+  if (bytes[start] !== 0x1b) {
+    return null;
+  }
+
+  const prefix = [0x1b, 0x5b, 0x38, 0x3b];
+  if (start + prefix.length > bytes.length) {
+    return null;
+  }
+  for (let index = 0; index < prefix.length; index++) {
+    const next = bytes[start + index];
+    if (next !== prefix[index]) {
+      return null;
+    }
+  }
+
+  let index = start + prefix.length;
+  let rows = "";
+  while (index < bytes.length && isAsciiDigit(bytes[index]!)) {
+    rows += String.fromCharCode(bytes[index]!);
+    index += 1;
+  }
+  if (index >= bytes.length) {
+    return { kind: "incomplete" };
+  }
+  if (rows.length === 0 || bytes[index] !== 0x3b) {
+    return null;
+  }
+
+  index += 1;
+  let cols = "";
+  while (index < bytes.length && isAsciiDigit(bytes[index]!)) {
+    cols += String.fromCharCode(bytes[index]!);
+    index += 1;
+  }
+  if (index >= bytes.length) {
+    return { kind: "incomplete" };
+  }
+  if (cols.length === 0 || bytes[index] !== 0x74) {
+    return null;
+  }
+
+  return {
+    kind: "complete",
+    width: Number(cols),
+    height: Number(rows),
+    nextIndex: index + 1,
+  };
+}
+
+function isAsciiDigit(value: number): boolean {
+  return value >= 0x30 && value <= 0x39;
 }
 
 const KEY_NAMES = new Map<number, string>([

@@ -1,3 +1,17 @@
+import {
+  layoutText,
+  materializeTextRow,
+  nextTextRow,
+  prepareText,
+  walkTextRows,
+  type MaterializedTextRow,
+  type PreparedText,
+  type PrepareTextOptions,
+  type TextCursor,
+  type TextLayout,
+  type TextRowRange,
+} from "./text-layout.ts";
+
 const COMBINING_MARK_RE = /\p{Mark}/u;
 const EXTENDED_PICTOGRAPHIC_RE = /\p{Extended_Pictographic}/u;
 
@@ -16,6 +30,19 @@ export interface TextMeasureApi {
   measureCellWidth(text: string): number;
   wrapText(text: string, width: number, options?: WrapTextOptions): WrappedLine[];
   measureWrappedHeight(text: string, width: number, options?: WrapTextOptions): number;
+  prepareText(source: string, options?: PrepareTextOptions): PreparedText;
+  layoutText(prepared: PreparedText, options: { columns: number }): TextLayout;
+  walkTextRows(
+    prepared: PreparedText,
+    options: { columns: number; start?: TextCursor },
+    visit: (row: TextRowRange) => void,
+  ): number;
+  nextTextRow(
+    prepared: PreparedText,
+    start: TextCursor,
+    options: { columns: number },
+  ): TextRowRange | null;
+  materializeTextRow(prepared: PreparedText, row: TextRowRange): MaterializedTextRow;
 }
 
 function assertWidth(width: number): void {
@@ -65,47 +92,19 @@ export function measureWrappedHeight(
 ): number {
   assertWidth(width);
   if (text.length === 0 || width === 0) return 0;
+  if ((options.mode ?? "words") === "words") {
+    return layoutText(prepareText(text), { columns: width }).rowCount;
+  }
   return wrapText(text, width, options).length;
 }
 
 function wrapWords(text: string, width: number): WrappedLine[] {
-  const paragraphs = text.split("\n");
+  const prepared = prepareText(text);
   const lines: WrappedLine[] = [];
-
-  for (const paragraph of paragraphs) {
-    if (paragraph.length === 0) {
-      lines.push({ text: "", width: 0 });
-      continue;
-    }
-
-    const tokens = paragraph.match(/\S+|\s+/g) ?? [paragraph];
-    let currentText = "";
-    let currentWidth = 0;
-
-    for (const token of tokens) {
-      const tokenWidth = measureCellWidth(token);
-      if (currentText.length === 0) {
-        currentText = token;
-        currentWidth = tokenWidth;
-        continue;
-      }
-
-      if (currentWidth + tokenWidth <= width) {
-        currentText += token;
-        currentWidth += tokenWidth;
-        continue;
-      }
-
-      lines.push({ text: currentText, width: currentWidth });
-      currentText = token;
-      currentWidth = tokenWidth;
-    }
-
-    if (currentText.length > 0) {
-      lines.push({ text: currentText, width: currentWidth });
-    }
-  }
-
+  walkTextRows(prepared, { columns: width }, (row) => {
+    const materialized = materializeTextRow(prepared, row);
+    lines.push({ text: materialized.text, width: materialized.width });
+  });
   return lines;
 }
 
@@ -125,6 +124,7 @@ function isControl(codePoint: number): boolean {
 
 function isZeroWidth(codePoint: number, symbol: string): boolean {
   return (
+    codePoint === 0x200b ||
     codePoint === 0x200d ||
     (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
     (codePoint >= 0xe0100 && codePoint <= 0xe01ef) ||

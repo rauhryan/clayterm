@@ -220,8 +220,33 @@ First build the `.wasm`
 make
 ```
 
-run tests
+By default the Makefile uses `zig cc` to compile and `wasm-ld` to link, which works on systems where Apple clang lacks a `wasm32` target. If you have a clang toolchain with WebAssembly support, you can override the compiler:
+
+```sh
+make WASM_CC=clang
+```
+
+run Deno-style tests
 
 ```sh
 deno task test
+```
+
+run Bun-only geometry/text-core integration tests
+
+```sh
+deno task test:bun
+```
+
+run the built-artifact test after building the npm package
+
+```sh
+deno task build:npm 0.0.0-dev
+deno task test:bun:artifacts
+```
+
+run the text-stream scroll demo
+
+```sh
+deno task demo:scroll
 ```

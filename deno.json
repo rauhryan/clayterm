@@ -2,12 +2,15 @@
   "name": "@clayterm/clayterm",
   "license": "MIT",
   "tasks": {
-    "test": "deno test --allow-read",
+    "test": "deno test --allow-read --ignore=test/build-artifacts.bun.test.ts,test/geometry.bun.test.ts,test/text-layout.bun.test.ts,test/text-stream-virtualizer.bun.test.ts",
+    "test:bun": "bun test test/geometry.bun.test.ts test/text-layout.bun.test.ts test/text-stream-virtualizer.bun.test.ts",
+    "test:bun:artifacts": "bun test test/build-artifacts.bun.test.ts",
     "fmt": "deno fmt && clang-format -i src/*.c src/*.h",
     "fmt:check": "deno fmt --check && clang-format --dry-run --Werror src/*.c src/*.h",
     "build:npm": "deno run -A tasks/build-npm.ts",
     "build:jsr": "deno run -A tasks/build-jsr.ts",
-    "demo": "deno run -A demo/keyboard.ts"
+    "demo": "deno run -A demo/keyboard.ts",
+    "demo:scroll": "deno run -A demo/scroll.ts"
   },
   "imports": {
     "@std/testing": "jsr:@std/testing@1",

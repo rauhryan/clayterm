@@ -761,3 +761,22 @@ void measure(int ret, int txt) {
   dims[0] = (float)w;
   dims[1] = 1.0f;
 }
+
+int display_width(const char *str, int len) {
+  int w = 0;
+  const char *p = str;
+  int rem = len;
+  while (rem > 0) {
+    uint32_t cp;
+    int n = utf8_decode(&cp, p);
+    if (n <= 0) {
+      n = 1;
+    }
+    int cw = wcwidth(cp);
+    if (cw > 0)
+      w += cw;
+    p += n;
+    rem -= n;
+  }
+  return w;
+}

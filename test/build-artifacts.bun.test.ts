@@ -4,21 +4,31 @@ import {
   createTerm,
   fixed,
   grow,
+  layoutText,
   measureCellWidth,
   measureWrappedHeight,
   open,
+  prepareText,
   text,
+  TextStreamVirtualizer,
   wrapText,
 } from "../build/npm/esm/mod.js";
 
 describe("built clayterm artifacts", () => {
-  test("rebuilt npm bundle exports measurement helpers", () => {
+  test("rebuilt npm bundle exports measurement helpers and text core", () => {
     expect(measureCellWidth("abc")).toBe(3);
     expect(measureCellWidth("e\u0301")).toBe(1);
 
     const wrapped = wrapText("hello world", 5);
     expect(wrapped.length).toBe(measureWrappedHeight("hello world", 5));
     expect(wrapped[0]?.text.length).toBeGreaterThan(0);
+
+    const prepared = prepareText("abcdef");
+    expect(layoutText(prepared, { columns: 3 }).rowCount).toBe(2);
+
+    const v = new TextStreamVirtualizer({ measureWidth: measureCellWidth, columns: 3, rows: 2 });
+    v.appendLine("abcdef");
+    expect(v.resolveViewport().entries.length).toBeGreaterThan(0);
   });
 
   test("rebuilt npm bundle exposes term geometry queries backed by wasm", async () => {

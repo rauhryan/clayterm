@@ -167,6 +167,18 @@ describe("input", () => {
     });
   });
 
+  describe("synthetic resize sequence", () => {
+    it("parses CSI 8 ; rows ; cols t as a resize event", () => {
+      let result = input.scan(str("\x1b[8;40;120t"));
+      expect(result.events.length).toBe(1);
+      expect(result.events[0]).toMatchObject({
+        type: "resize",
+        width: 120,
+        height: 40,
+      });
+    });
+  });
+
   describe("mouse", () => {
     it("parses SGR mouse press", () => {
       let result = input.scan(str("\x1b[<0;35;12M"));
